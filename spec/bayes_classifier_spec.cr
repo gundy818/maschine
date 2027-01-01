@@ -146,15 +146,34 @@ describe Maschine::Bayes::BayesClassifier do
       occ["cc"].should eq 1
     end
 
-    it "is case sensitive" do
+    it "ignores case" do
       occ = classifier.count_words_occurence("a bb ccc A BB CCC")
-      occ.size.should eq 6
-      occ["a"].should eq 1
-      occ["bb"].should eq 1
-      occ["ccc"].should eq 1
+      occ.size.should eq 3
+      occ["a"].should eq 2
+      occ["bb"].should eq 2
+      occ["ccc"].should eq 2
+    end
+
+    it "strips punctuation" do
+      occ = classifier.count_words_occurence("Fix the fence, then (maybe) the gate! #diy #pri:5 don't")
+      occ.keys.sort!.should eq ["diy", "dont", "fence", "fix", "gate", "maybe", "pri", "the", "then", "5"].sort!
+      occ["the"].should eq 2
+    end
+
+    it "handles text with no words" do
+      classifier.count_words_occurence("  --- !! ").size.should eq 0
+    end
+
+    it "keeps non-ASCII letters" do
+      classifier.count_words_occurence("Café ÉTÉ").keys.should eq ["café", "été"]
+    end
+
+    it "is case sensitive when not normalising" do
+      raw = Maschine::Bayes::BayesClassifier.new([] of String, normalise: false)
+      occ = raw.count_words_occurence("a bb ccc A BB CCC fence,")
+      occ.size.should eq 7
       occ["A"].should eq 1
-      occ["BB"].should eq 1
-      occ["CCC"].should eq 1
+      occ["fence,"].should eq 1
     end
   end
 end

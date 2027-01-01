@@ -20,7 +20,10 @@ module Maschine
     end
 
     class BayesClassifier
-      def initialize(@categories_names : Array(String))
+      # If *normalise* is true (the default), words are lowercased and
+      # punctuation is removed before training and classifying, so "Fence,"
+      # and "fence" are the same word.
+      def initialize(@categories_names : Array(String), @normalise : Bool = true)
         @categories = {} of String => Category
         @category_counts = Hash(String, Int32).new(0)
         categories_names.each do |name|
@@ -80,14 +83,21 @@ module Maschine
 
       def count_words_occurence(text)
         hash = Hash(String, Int32).new(0)
-
-        # "".split(" ") returns "", so check for it
-        return hash if text.blank?
-
-        text.split(" ").each do |word|
+        words(text).each do |word|
           hash[word] += 1
         end
         hash
+      end
+
+      # Splits text into words. When normalising, apostrophes are dropped
+      # (so "don't" becomes "dont"), any other character that isn't a letter
+      # or digit separates words, and words are lowercased.
+      def words(text) : Array(String)
+        if @normalise
+          text.gsub(/['’`]/, "").downcase.split(/[^\p{L}\p{N}]+/, remove_empty: true)
+        else
+          text.split(" ", remove_empty: true)
+        end
       end
     end
   end
