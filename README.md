@@ -46,6 +46,38 @@ puts classifier.classify("a kind of felid")
 ```
 
 
+### Normalisation
+
+By default, words are lowercased and punctuation is removed, so "Fence," and
+"fence" are the same word. Pass `normalise: false` to split on spaces only:
+
+```crystal
+classifier = Maschine::Bayes::BayesClassifier.new(["cat", "dog"], normalise: false)
+```
+
+### Weighted training
+
+Give `train` a weight to make an example count more or less than others. A
+weight of 2.0 counts as much as training the same text twice:
+
+```crystal
+classifier.train("dog", "an old note about dogs", 0.5)
+classifier.train("dog", "a recent note about dogs", 2.0)
+```
+
+### Fixed priors
+
+By default, the prior probability of each category is learned from how much
+it was trained. If the training data isn't representative of the text you'll
+classify, set the priors yourself. Values are relative weights, and every
+category needs a positive value:
+
+```crystal
+classifier.priors = {"cat" => 3.0, "dog" => 1.0}
+classifier.priors = nil # learn them from the training data again
+```
+
+
 ## Development
 
 TODO: Write development instructions here

@@ -47,6 +47,92 @@ describe Maschine::Bayes::BayesClassifier do
     end
   end
 
+  describe "weighted training" do
+    it "counts weighted words and categories" do
+      classifier = Maschine::Bayes::BayesClassifier.new(["AAA"])
+      classifier.train("AAA", "cat cat dog", 0.5)
+      classifier.category_counts["AAA"].should eq 0.5
+      classifier.categories["AAA"].words["cat"].should eq 1.0
+      classifier.categories["AAA"].word_count.should eq 1.5
+    end
+
+    it "treats a weight of 2 like training twice" do
+      twice = Maschine::Bayes::BayesClassifier.new(["AAA", "BBB"])
+      2.times { twice.train("AAA", "cat beaver") }
+      twice.train("BBB", "dog")
+
+      weighted = Maschine::Bayes::BayesClassifier.new(["AAA", "BBB"])
+      weighted.train("AAA", "cat beaver", 2.0)
+      weighted.train("BBB", "dog")
+
+      weighted.classifications("cat dog").should eq twice.classifications("cat dog")
+    end
+
+    it "lets heavier examples win" do
+      classifier = Maschine::Bayes::BayesClassifier.new(["old", "new"])
+      classifier.train("old", "fix the bike", 0.2)
+      classifier.train("new", "fix the bike", 1.0)
+      classifier.classify("fix bike").should eq "new"
+    end
+
+    it "rejects weights that are not positive" do
+      classifier = Maschine::Bayes::BayesClassifier.new(["AAA"])
+      [0.0, -1.0, Float64::NAN, Float64::INFINITY].each do |w|
+        expect_raises(ArgumentError) { classifier.train("AAA", "cat", w) }
+      end
+      classifier.category_counts["AAA"].should eq 0
+    end
+  end
+
+  describe "#priors=" do
+    it "learns priors from training by default" do
+      classifier = Maschine::Bayes::BayesClassifier.new(["AAA", "BBB"])
+      classifier.priors.should be_nil
+      3.times { classifier.train("AAA", "cat") }
+      classifier.train("BBB", "dog")
+      # unknown words are ignored, so only the prior counts: (3+1)/(4+2)
+      classifier.classifications("zzz")["AAA"].should be_close(Math.log(4.0 / 6), 1e-9)
+      classifier.classify("zzz").should eq "AAA"
+    end
+
+    it "uses fixed priors, scaled to sum to 1" do
+      classifier = Maschine::Bayes::BayesClassifier.new(["AAA", "BBB"])
+      3.times { classifier.train("AAA", "cat") }
+      classifier.train("BBB", "dog")
+      classifier.priors = {"AAA" => 1.0, "BBB" => 3.0}
+      classifier.priors.should eq({"AAA" => 0.25, "BBB" => 0.75})
+      classifier.classifications("zzz")["BBB"].should be_close(Math.log(0.75), 1e-9)
+      classifier.classify("zzz").should eq "BBB"
+    end
+
+    it "still uses the words with fixed priors" do
+      classifier = Maschine::Bayes::BayesClassifier.new(["AAA", "BBB"])
+      3.times { classifier.train("AAA", "cat") }
+      classifier.train("BBB", "dog")
+      # P(cat|AAA) = 4/5 outweighs P(cat|BBB) = 1/3 against priors of 1/3 and 2/3
+      classifier.priors = {"AAA" => 1.0, "BBB" => 2.0}
+      classifier.classify("cat").should eq "AAA"
+    end
+
+    it "can go back to learned priors" do
+      classifier = Maschine::Bayes::BayesClassifier.new(["AAA", "BBB"])
+      3.times { classifier.train("AAA", "cat") }
+      classifier.train("BBB", "dog")
+      classifier.priors = {"AAA" => 1.0, "BBB" => 3.0}
+      classifier.priors = nil
+      classifier.classify("zzz").should eq "AAA"
+    end
+
+    it "rejects invalid priors" do
+      classifier = Maschine::Bayes::BayesClassifier.new(["AAA", "BBB"])
+      expect_raises(ArgumentError, /unknown/) { classifier.priors = {"AAA" => 1.0, "BBB" => 1.0, "CCC" => 1.0} }
+      expect_raises(ArgumentError, /no priors/) { classifier.priors = {"AAA" => 1.0} }
+      expect_raises(ArgumentError, /positive/) { classifier.priors = {"AAA" => 1.0, "BBB" => 0.0} }
+      expect_raises(ArgumentError, /positive/) { classifier.priors = {"AAA" => 1.0, "BBB" => Float64::NAN} }
+      classifier.priors.should be_nil
+    end
+  end
+
   describe "#classifications" do
     # a large common category, a medium one, and a single rare one
     classifier = Maschine::Bayes::BayesClassifier.new(["1", "10", "99"])
