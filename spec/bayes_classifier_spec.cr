@@ -47,7 +47,39 @@ describe Maschine::Bayes::BayesClassifier do
     end
   end
 
-  pending "#classifications" do
+  describe "#classifications" do
+    # a large common category, a medium one, and a single rare one
+    classifier = Maschine::Bayes::BayesClassifier.new(["1", "10", "99"])
+    50.times { |i| classifier.train("1", "buy milk and bread from the shop number #{i}") }
+    10.times { |i| classifier.train("10", "fix the garden fence and gate part #{i}") }
+    classifier.train("99", "file tax")
+
+    it "uses the most common category for unfamiliar text" do
+      classifier.classify("call mum tonight").should eq "1"
+    end
+
+    it "does not favour small categories for partly unfamiliar text" do
+      classifier.classify("buy more milk").should eq "1"
+    end
+
+    it "still finds a rare category from its words" do
+      classifier.classify("file tax return").should eq "99"
+    end
+
+    it "finds a medium category from its words" do
+      classifier.classify("fix the fence").should eq "10"
+    end
+
+    it "gives equal scores to all unfamiliar words" do
+      classifier.classifications("zzz").should eq classifier.classifications("yyy qqq")
+    end
+
+    it "handles a category with no training" do
+      empty = Maschine::Bayes::BayesClassifier.new(["AAA", "BBB"])
+      empty.train("AAA", "cat")
+      empty.classifications("cat")["BBB"].finite?.should be_true
+      empty.classify("cat").should eq "AAA"
+    end
   end
 
   describe "#classify_with_score" do
@@ -64,13 +96,15 @@ describe Maschine::Bayes::BayesClassifier do
     it "recognises a cat" do
       result = classifier.classify_with_score("a cat")
       result.has_key?("AAA").should be_true
-			result["AAA"].should be > 4.0
+      # -log(P(AAA) * P(cat|AAA)) = -log(3/5 * 3/6); "a" is unseen so ignored
+      result["AAA"].should be_close(-Math.log(0.6 * 0.5), 1e-9)
     end
 
     it "recognises a dog" do
       result = classifier.classify_with_score("a dog")
       result.has_key?("BBB").should be_true
-			result["BBB"].should be > 3.0
+      # -log(P(BBB) * P(dog|BBB)) = -log(2/5 * 2/4)
+      result["BBB"].should be_close(-Math.log(0.4 * 0.5), 1e-9)
     end
   end
 

@@ -44,19 +44,28 @@ module Maschine
         end
       end
 
+      # Returns the log probability of each category for the given text.
+      #
+      # Uses multinomial naive Bayes with add-one (Laplace) smoothing. Words
+      # not seen in any training text are ignored: they carry no information
+      # about the category, and counting them biases the result towards the
+      # categories with the least training text.
       def classifications(text)
         score = {} of String => Float64
         word_hash = count_words_occurence(text)
-        training_count = @category_counts.values.reduce { |mem, v| mem + v }.to_f
+        training_count = @category_counts.values.sum.to_f
+        vocabulary = Set(String).new
+        @categories.each_value { |category| vocabulary.concat(category.words.keys) }
+
         @categories.each do |category_name, category|
-          score[category_name] = 0.0
-          total = (category.word_count || 1).to_f
-          word_hash.each do |word, _count|
-            s = category.words.keys.includes?(word) ? category.words[word] : 0.1
-            score[category_name] += Math.log(s / total)
+          total = (category.word_count + vocabulary.size).to_f
+          s = Math.log((@category_counts[category_name] + 1) / (training_count + @categories.size))
+          word_hash.each do |word, count|
+            next unless vocabulary.includes?(word)
+
+            s += count * Math.log((category.words[word] + 1) / total)
           end
-          s = @category_counts.has_key?(category_name) ? @category_counts[category_name] : 0.1
-          score[category_name] += Math.log(s / training_count)
+          score[category_name] = s
         end
         score
       end
