@@ -1,0 +1,5 @@
+v1.0.0:
+	- Now normalises text by default, lowercasing and stripping punctuation. To restore
+	the old behaviout, pass normalise: false.
+
+	
